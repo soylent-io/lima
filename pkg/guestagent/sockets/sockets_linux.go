@@ -7,8 +7,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"sync"
 
 	"github.com/mdlayher/netlink"
+	"github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 )
 
@@ -106,7 +108,8 @@ func NewLister() (*Lister, error) {
 }
 
 type Lister struct {
-	conn *netlink.Conn
+	conn     *netlink.Conn
+	warnOnce sync.Once
 }
 
 func (lister *Lister) List() ([]Socket, error) {
@@ -118,6 +121,9 @@ func (lister *Lister) List() ([]Socket, error) {
 		for _, fam := range families {
 			msgs, err := query(lister.conn, fam, proto)
 			if err != nil {
+				lister.warnOnce.Do(func() {
+					logrus.WithError(err).Warn("sock_diag query failed, guest ports may not be forwarded (kernel without CONFIG_INET_DIAG?)")
+				})
 				continue
 			}
 			parsedSockets, err := parseMessages(msgs, proto)
